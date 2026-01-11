@@ -1,0 +1,18 @@
+# Build Caddy with geoip2 plugin
+FROM caddy:builder AS builder
+
+# Build Caddy with the geoip2 plugin
+RUN xcaddy build \
+    --with github.com/zhangjiayin/caddy-geoip2
+
+# Final stage - use the official Caddy image as base
+FROM caddy:latest
+
+# Copy the custom Caddy binary from builder
+COPY --from=builder /usr/bin/caddy /usr/bin/caddy
+
+# Expose ports
+EXPOSE 80 443 2019
+
+# Use the default Caddy entrypoint
+CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
