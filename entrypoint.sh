@@ -39,13 +39,14 @@ for i in $(seq 1 30); do
     sleep 0.5
 done
 
-TS_UP_ARGS="--socket=${SOCKET}"
-[ -n "${TS_AUTHKEY:-}" ] && TS_UP_ARGS="${TS_UP_ARGS} --authkey=${TS_AUTHKEY}"
+TS_UP_ARGS=""
+[ -n "${TS_AUTHKEY:-}" ] && TS_UP_ARGS="${TS_UP_ARGS} --auth-key=${TS_AUTHKEY}"
 [ -n "${TS_HOSTNAME:-}" ] && TS_UP_ARGS="${TS_UP_ARGS} --hostname=${TS_HOSTNAME}"
 [ -n "${TS_ACCEPT_DNS:-}" ] && TS_UP_ARGS="${TS_UP_ARGS} --accept-dns=${TS_ACCEPT_DNS}"
 [ -n "${TS_ROUTES:-}" ] && TS_UP_ARGS="${TS_UP_ARGS} --advertise-routes=${TS_ROUTES}"
 
+# Note: --socket is a global flag and must precede the "up" subcommand.
 # shellcheck disable=SC2086
-tailscale up ${TS_UP_ARGS} ${TS_EXTRA_ARGS:-} || warn "'tailscale up' failed - continuing to start Caddy anyway."
+tailscale --socket="${SOCKET}" up ${TS_UP_ARGS} ${TS_EXTRA_ARGS:-} || warn "'tailscale up' failed - continuing to start Caddy anyway."
 
 exec "$@"
