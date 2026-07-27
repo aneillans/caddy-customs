@@ -10,11 +10,49 @@ RUN xcaddy build \
 # Final stage - use the official Caddy image as base
 FROM caddy:latest
 
+# Install the Tailscale binaries (tailscale + tailscaled) from the official
+# static binary releases, avoiding any dependency on systemd. Pin a known-good
+# version; bump via --build-arg TAILSCALE_VERSION=x.y.z when upgrading.
+ARG TAILSCALE_VERSION=1.98.9
+ARG TARGETARCH
+RUN set -eux; \
+    case "${TARGETARCH}" in \
+        amd64) tsArch='amd64' ;; \
+        arm64) tsArch='arm64' ;; \
+        arm) tsArch='arm' ;; \
+        *) echo "Unsupported architecture: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL "https://pkgs.tailscale.com/stable/tailscale_${TAILSCALE_VERSION}_${tsArch}.tgz" -o /tmp/tailscale.tgz; \
+    tar -xzf /tmp/tailscale.tgz -C /tmp; \
+    mv "/tmp/tailscale_${TAILSCALE_VERSION}_${tsArch}/tailscale" /usr/local/bin/tailscale; \
+    mv "/tmp/tailscale_${TAILSCALE_VERSION}_${tsArch}/tailscaled" /usr/local/bin/tailscaled; \
+    rm -rf /tmp/tailscale.tgz "/tmp/tailscale_${TAILSCALE_VERSION}_${tsArch}"; \
+    tailscale version
+
 # Copy the custom Caddy binary from builder
 COPY --from=builder /usr/bin/caddy /usr/bin/caddy
 
+# Copy the entrypoint that sense-checks Tailscale env vars, starts
+# tailscaled/tailscale, and then hands off to Caddy.
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
+
+# Standard Tailscale environment variables (see entrypoint.sh for the checks
+# performed against these at startup). Leave unset to be warned at runtime.
+ENV TS_AUTHKEY=""
+ENV TS_HOSTNAME=""
+ENV TS_STATE_DIR="/var/lib/tailscale"
+ENV TS_SOCKET="/var/run/tailscale/tailscaled.sock"
+ENV TS_USERSPACE="true"
+ENV TS_ACCEPT_DNS=""
+ENV TS_ROUTES=""
+ENV TS_EXTRA_ARGS=""
+ENV TS_TAILSCALED_EXTRA_ARGS=""
+
 # Expose ports
 EXPOSE 80 443 2019
+
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 
 # Use the default Caddy entrypoint
 CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
